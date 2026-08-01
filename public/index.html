@@ -2,59 +2,59 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Retro SWF / RTMP Player</title>
+  <title>Retro SWF / RTMP Player — Static</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <style>
-    body { font-family: Arial, sans-serif; padding: 20px; max-width: 1000px; }
+    body { font-family: Arial, sans-serif; padding: 20px; max-width: 1000px; margin:0 auto; }
     label { display:block; margin-top:10px; font-weight:600; }
     input[type="text"]{ width: 90%; padding:8px; }
-    button{ padding:8px 12px; margin-top:8px; }
-    /* Responsive 16:9 media wrapper */
-    .media-wrapper {
-      width: 100%;
-      max-width: 960px;
-      margin-top: 20px;
-      background: #000;
-      position: relative;
-      /* modern browsers */
-      aspect-ratio: 16 / 9;
-      /* fallback for older browsers */
-      height: 0;
-      padding-bottom: 56.25%; /* 9/16 = 56.25% */
-    }
-    .media-inner {
-      position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    video, #swfContainer > * {
-      width: 100% !important;
-      height: 100% !important;
-      display: block;
-      max-height: 100%;
-    }
+    button{ padding:8px 12px; margin-top:8px; margin-right:6px; }
+    .media-wrapper { width:100%; max-width:960px; margin-top:20px; background:#000; position:relative; aspect-ratio:16/9; height:0; padding-bottom:56.25%; }
+    .media-inner { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+    video, #swfContainer > * { width:100% !important; height:100% !important; display:block; }
     #swfContainer { width:100%; height:100%; }
+    #notes { margin-top:12px; color:#555; font-size:0.95rem; }
+    ul#scanResults { margin-top:12px; padding-left:20px; }
+    .small { font-size:0.9rem; color:#666; }
   </style>
+  <!-- Ruffle (Flash emulator) -->
   <script src="https://unpkg.com/@ruffle-rs/ruffle/dist/ruffle.js"></script>
+  <!-- hls.js -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 </head>
 <body>
-  <h1>Retro SWF / RTMP Player</h1>
-  <p>Paste a web.archive.org SWF URL or an RTMP/FLV/MP4 URL and try to play it.</p>
+  <h1>Retro SWF / RTMP Player (static)</h1>
+  <p class="small">Client-only version: paste a web.archive.org SWF or a playable HLS/MP4 URL. If CORS blocks a SWF, use a server SWF proxy (see note).</p>
 
-  <label>Wayback page to scan</label>
-  <input id="archiveUrl" type="text" placeholder="https://web.archive.org/.../http://www.spike.com/shows" style="width:90%" />
-  <button id="scanArchive">Scan Archive for media</button>
+  <label>Networks (open Wayback captures)</label>
+  <select id="networkSelect" style="width:90%; padding:8px;">
+    <option value="">— pick a network —</option>
+    <option value="https://web.archive.org/web/*/https://www.spike.com">Spike</option>
+    <option value="https://web.archive.org/web/*/https://www.syfy.com">Syfy</option>
+    <option value="https://web.archive.org/web/*/https://www.tvland.com">TV Land</option>
+    <option value="https://web.archive.org/web/*/https://www.mtv.com">MTV</option>
+    <option value="https://web.archive.org/web/*/https://www.nick.com">Nickelodeon</option>
+    <option value="https://web.archive.org/web/*/https://www.history.com">History</option>
+    <option value="https://web.archive.org/web/*/https://www.discovery.com">Discovery</option>
+    <option value="https://web.archive.org/web/*/https://www.tbs.com">TBS</option>
+    <option value="https://web.archive.org/web/*/https://www.cbs.com">CBS</option>
+    <option value="https://web.archive.org/web/*/https://www.fox.com">Fox</option>
+    <option value="https://web.archive.org/web/*/https://www.abc.com">ABC</option>
+    <option value="https://web.archive.org/web/*/https://www.cartoonnetwork.com">Cartoon Network</option>
+  </select>
+  <button id="openArchive">Open Wayback Captures</button>
+  <button id="pasteArchiveToSwf">Paste capture root into SWF input</button>
 
-  <label>SWF (web.archive.org) URL</label>
+  <label>Optional SWF proxy base (leave empty for direct load)</label>
+  <input id="swfProxyBase" type="text" placeholder="https://your-host.example.com/swf-proxy" />
+
+  <label>SWF URL (web.archive.org)</label>
   <input id="swfUrl" type="text" placeholder="https://web.archive.org/.../player.swf" />
   <button id="loadSwf">Load SWF (Ruffle)</button>
 
-  <label>RTMP / FLV / MP4 URL</label>
-  <input id="streamUrl" type="text" placeholder="rtmp://...  or https://.../video.flv" />
-  <button id="startProxy">Start RTMP->HLS Proxy</button>
-  <button id="stopProxy">Stop Last Proxy</button>
+  <label>HLS/MP4/FLV URL (browser-playable link)</label>
+  <input id="streamUrl" type="text" placeholder="https://.../file.m3u8 or https://.../video.mp4" />
+  <button id="playStream">Play Stream</button>
 
   <div class="media-wrapper">
     <div class="media-inner">
@@ -63,8 +63,97 @@
     </div>
   </div>
 
-  <div id="scanResults"></div>
+  <div id="notes">
+    Note: If a SWF fails to load due to CORS, use a server-side proxy such as <span class="small">/swf-proxy?url=</span> (the server must fetch the SWF and return it with CORS headers). The full server-backed app supports this.
+  </div>
 
-  <script src="/player.js"></script>
+  <ul id="scanResults"></ul>
+
+  <script>
+    // UI helpers
+    const ruffle = window.RufflePlayer ? window.RufflePlayer.newest() : null;
+    const video = document.getElementById('video');
+    const swfContainer = document.getElementById('swfContainer');
+
+    // Network dropdown handlers
+    document.getElementById('openArchive').addEventListener('click', () => {
+      const sel = document.getElementById('networkSelect');
+      if (!sel.value) return alert('Pick a network first');
+      window.open(sel.value, '_blank');
+    });
+    document.getElementById('pasteArchiveToSwf').addEventListener('click', () => {
+      const sel = document.getElementById('networkSelect');
+      if (!sel.value) return alert('Pick a network first');
+      document.getElementById('swfUrl').value = sel.value;
+      alert('Wayback capture-list URL pasted into SWF input. Open it in a new tab to pick a snapshot and copy the exact .swf URL.');
+    });
+
+    // Load SWF: tries direct load; if you provided swfProxyBase, it will use proxyBase?url=...
+    document.getElementById('loadSwf').addEventListener('click', async () => {
+      const url = document.getElementById('swfUrl').value.trim();
+      if (!url) return alert('Paste a SWF URL (web.archive.org recommended).');
+      let loadUrl = url;
+      const proxyBase = document.getElementById('swfProxyBase').value.trim();
+      if (proxyBase) {
+        // Use provided proxy base (must accept ?url=...)
+        loadUrl = proxyBase + (proxyBase.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(url);
+      }
+      // Hide video element when showing SWF
+      video.style.display = 'none';
+      swfContainer.innerHTML = '';
+      if (!ruffle) {
+        swfContainer.innerText = 'Ruffle not loaded in this browser.';
+        video.style.display = '';
+        return;
+      }
+      const player = ruffle.createPlayer();
+      player.style.width = '100%';
+      player.style.height = '100%';
+      swfContainer.appendChild(player);
+
+      try {
+        // try to load the SWF; load may fail due to CORS or unsupported AS3
+        await player.load(loadUrl);
+        console.log('SWF loaded:', loadUrl);
+      } catch (err) {
+        console.error('Ruffle failed to load SWF:', err);
+        swfContainer.innerText = 'Failed to load SWF. If this is due to CORS, set an SWF proxy base (server) or use the server app.';
+        // restore video
+        video.style.display = '';
+      }
+    });
+
+    // Play HLS or MP4
+    document.getElementById('playStream').addEventListener('click', () => {
+      const url = document.getElementById('streamUrl').value.trim();
+      if (!url) return alert('Paste a stream URL (m3u8 or mp4).');
+      // clear SWF container and ensure video visible
+      swfContainer.innerHTML = '';
+      video.style.display = '';
+      if (Hls.isSupported() && url.toLowerCase().includes('.m3u8')) {
+        const hls = new Hls();
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, function() { video.play(); });
+      } else {
+        video.src = url;
+        video.play().catch(() => { /* autoplay may be blocked */ });
+      }
+    });
+
+    // Small convenience: attempt quick HEAD to show if resource is reachable (best-effort)
+    async function quickHead(url) {
+      try {
+        const r = await fetch(url, { method: 'HEAD', mode: 'cors' });
+        return { ok: r.ok, status: r.status, type: r.headers.get('content-type') };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    }
+
+    // If user pastes a Wayback capture-list URL into swfUrl, offer to fetch snapshot links
+    // Note: browsers can't fetch cross-origin snapshots easily; instruct the user to open Wayback in a new tab.
+    // (This static app intentionally keeps scraping server-side; see server-backed app for scanning.)
+  </script>
 </body>
 </html>

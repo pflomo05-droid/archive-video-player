@@ -8,13 +8,17 @@ document.getElementById('loadSwf').addEventListener('click', async () => {
   const proxied = '/swf-proxy?url=' + encodeURIComponent(url);
   const cont = document.getElementById('swfContainer');
   cont.innerHTML = '';
+  // Hide native video element when showing SWF
+  const video = document.getElementById('video');
+  video.style.display = 'none';
   if (!ruffle) {
     cont.innerText = 'Ruffle not loaded in this browser.';
     return;
   }
   const player = ruffle.createPlayer();
-  player.style.width = '640px';
-  player.style.height = '360px';
+  // Use responsive sizing (container controls aspect ratio)
+  player.style.width = '100%';
+  player.style.height = '100%';
   cont.appendChild(player);
   try {
     await player.load(proxied);
@@ -22,6 +26,8 @@ document.getElementById('loadSwf').addEventListener('click', async () => {
   } catch (err) {
     console.error('Ruffle failed to load SWF:', err);
     cont.innerText = 'Ruffle failed to load SWF — may be unsupported (AS3/NetStream). Check console.';
+    // restore video element visibility
+    video.style.display = '';
   }
 });
 
@@ -45,11 +51,18 @@ document.getElementById('stopProxy').addEventListener('click', async () => {
   if (!lastJobId) return alert('No job to stop.');
   await fetch('/proxy/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: lastJobId }) });
   lastJobId = null;
-  document.getElementById('video').src = '';
+  const video = document.getElementById('video');
+  video.src = '';
 });
 
 function playHls(playlistUrl) {
   const video = document.getElementById('video');
+  // ensure video is visible (hide SWF container)
+  const cont = document.getElementById('swfContainer');
+  cont.innerHTML = '';
+  video.style.display = '';
+  video.style.width = '100%';
+  video.style.height = '100%';
   const absolute = playlistUrl;
   if (Hls.isSupported()) {
     const hls = new Hls();
